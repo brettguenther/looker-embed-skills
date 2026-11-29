@@ -68,6 +68,9 @@ The backend `/auth` endpoint must generate a signed URL using the Looker Embed S
 11. `user_attributes` (JSON object)
 12. `access_filters` (JSON object - `{}` if unused)
 
+> [!IMPORTANT]
+> **Dashboard Query Parameters (`?ca_chat=false`, `?theme=...`) Placement**: Dashboard-level UI query parameters—such as `ca_chat=false` (which hides the Dashboard Data Agent spark icon and side-pane when an embed user has Conversational Analytics permissions) or `theme=...`—must be appended to the **target dashboard URL** before URL-encoding (e.g., `/embed/dashboards/42?ca_chat=false`, or passed via `.withParams({ ca_chat: 'false' })` in `@looker/embed-sdk`). Never add `ca_chat` as a top-level `/login/embed/` query parameter or a 13th line in `string_to_sign`, as Looker rejects it during signed URL validation.
+
 ### Example Python Utility (server_utils/auth_utils.py):
 ```python
 import hmac, hashlib, json, base64, time, binascii
@@ -137,8 +140,12 @@ def get_embed_url(src: str):
 
 ## 3. Cookieless Embedding
 Cookieless embedding requires two backend endpoints to manage sessions and tokens.
-1. **Acquire Session**: Calls `acquire_embed_cookieless_session` API. Returns tokens (except `session_reference_token` which must be kept server-side).
-2. **Generate Tokens**: Calls `generate_tokens_for_cookieless_session` when existing tokens are near expiration.
+1. **Acquire Session**: Calls `POST /api/4.0/embed/cookieless_session/acquire` (`acquire_embed_cookieless_session`). Returns tokens (except `session_reference_token` which must be kept server-side).
+2. **Generate Tokens**: Calls `PUT /api/4.0/embed/cookieless_session/generate_tokens` (`generate_tokens_for_cookieless_session`) when existing tokens are near expiration.
+
+### Instance Prerequisites
+- Under **Admin > Platform > Embed**, enable **both** **Embed SSO Authentication** and **Cookieless Embed**. If either setting is disabled, both cookieless API endpoints return `HTTP 404 Not Found`.
+- **Persistent Sessions** (**Admin > Authentication > Sessions**) is **not** required for Cookieless Embedding (in Looker 23.14+).
 
 ### Synchronous User Provisioning vs. Lazy Creation
 - **`create_sso_embed_url` (Lazy Creation)**: When your backend calls `POST /api/4.0/embed/sso_url`, Looker merely computes an HMAC-SHA1 signature string. The user record is **not** created in Looker until the browser iframe navigates to `/login/embed/...` and redeems the signed URL. Until redemption, `user_id` does not exist in Looker.
@@ -158,6 +165,8 @@ Cookieless embedding requires two backend endpoints to manage sessions and token
 - **Domain Allowlist**: Ensure the host domain is in **Admin > Embed > Embedded Domain Allowlist**.
 - **Whale/401 Errors**: Check if the Looker user has the `access_data` permission and access to the specified `models`.
 - **Blocked Popups in Sandboxed Iframes**: If your host page applies custom `sandbox` attributes to the embed iframe (for example via `.withSandboxAttr(...)`), include `allow-popups` and `allow-popups-to-escape-sandbox` alongside `allow-scripts`, `allow-same-origin`, and `allow-forms` so new-window links and popup flows are not blocked.
+- **Cookieless Endpoints Return `404 Not Found`**: Confirm both **Embed SSO Authentication** and **Cookieless Embed** are enabled under **Admin > Platform > Embed** (**Persistent Sessions** is not required).
+- **Invalid Parameter (`ca_chat`) on Signed URLs**: Pass `?ca_chat=false` on the URL-encoded target dashboard path (`/embed/dashboards/<id>?ca_chat=false` or `.withParams({ ca_chat: 'false' })`), not on the outer `/login/embed/` query string or in `string_to_sign`.
 - **SDK Logging**: Enable in browser console with `localStorage.debug = 'looker:chatty:*'`.
 
 ## 6. Looker (Google Cloud Core) Identity & Edition Guardrails
@@ -165,8 +174,9 @@ Cookieless embedding requires two backend endpoints to manage sessions and token
 1. **`login_user` & `sudo` Restrictions on Non-Embed Editions**:
    - On Looker (Google Cloud core) **Standard** and **Enterprise** editions, interactive `sudo` and calling `POST /api/4.0/login/{user_id}` (`login_user`) for regular human users are permanently disabled (`403 Forbidden`) to enforce Google Cloud Audit Logging (`cloudaudit.googleapis.com`) non-repudiation.
    - `login_user` remains permitted only when the target user is an **Embed user** (provisioned via `external_user_id` / `credentials_embed`) or an **API-only Looker Service Account** (`is_service_account: true`).
-2. **Backend Minting Identity (`create_sso_embed_url` vs `create_embed_url_as_me`)**:
-   - Always authenticate your backend embed minting service using an **API-only Looker Service Account** and call `POST /api/4.0/embed/sso_url` (`create_sso_embed_url`) or `POST /api/4.0/embed/cookieless_session/acquire` (`acquire_embed_cookieless_session`).
+2. **Backend Minting Identity & Role Scoping (`create_sso_embed_url` vs. `login_user` vs. `create_embed_url_as_me`)**:
+   - Authenticate your backend embed minting service using an **API-only Looker Service Account** and call `POST /api/4.0/embed/sso_url` (`create_sso_embed_url`) or `POST /api/4.0/embed/cookieless_session/acquire` (`acquire_embed_cookieless_session`).
+   - For least-privilege iframe minting, `create_sso_embed_url` and `acquire_embed_cookieless_session` do not require full Admin privileges—a custom role with `manage_embed_settings` is sufficient. By contrast, `POST /api/4.0/login/{user_id}` (`login_user`) and `POST /api/4.0/users/embed_user` (`create_embed_user`) strictly require the Looker **Admin** role.
    - Do **not** use `POST /api/4.0/embed/token_url/me` (`create_embed_url_as_me`) with a Service Account; `create_embed_url_as_me` is designed strictly for human user OAuth 2.0 PKCE (`cors_api`) sessions.
 3. **Deprecation of `access_filters` in `EmbedSsoParams`**:
    - The legacy `access_filters` parameter in `create_sso_embed_url` is deprecated. Always pass tenant/row-level attributes via `user_attributes: {"tenant_id": "acme"}` and bind them in LookML via `access_filter: { field: view.column user_attribute: tenant_id }`.
