@@ -87,6 +87,7 @@ root_agent = RootAgent(
 During streaming, ensure the output is compatible with the target interface:
 - **Image Conversion**: Convert inline bytes from CA API into Markdown image URIs.
 - **Text Cleaning**: Strip unnecessary code blocks or formatting from partial streams.
+- **Chart Branding (`vega_config`)**: `Context.system_instruction` cannot override colors or fonts on standard CA chart templates (and chart payloads are capped at 1,000 rows). When streaming `system_message.chart.vega_config` (Vega-Lite v5) to a custom web or A2UI frontend, deep-merge your application's Vega-Lite `config` (`range.category`, `font`, `axis`, `background`) into `vega_config` before emitting it to the UI.
 
 ## 5. Best Practices
 - **Resilient Flows**: Ensure the `RootAgent` continues even if an optional sub-agent fails.
@@ -99,7 +100,7 @@ During streaming, ensure the output is compatible with the target interface:
 - **State Mismatch**: Verify that the keys used in `run_when` match exactly what is set by the primary agent.
 - **Permission Errors**: Ensure the service account has both `roles/geminidataanalytics.user` and Looker `access_data` permissions.
 - **Empty Initialization Turns (`400 INVALID_ARGUMENT`)**: `DataChatServiceClient.chat()` rejects empty `UserMessage.text` payloads (`content cannot be empty`). Ensure ADK/A2UI frontend wrappers never emit an empty initial turn when opening a chat panel.
-- **Multi-Regional Endpoint Routing (`ClientOptions`)**: If your Looker instance resides in a region requiring explicit `us` or `eu` GDA routing (or your `DataAgent` lives in `locations/us` or `locations/eu`), initialize `DataChatServiceClient(client_options=ClientOptions(api_endpoint="geminidataanalytics.us.rep.googleapis.com"))` (or `.eu.rep.googleapis.com`) and match `parent=f"projects/{PROJECT_ID}/locations/us"`.
+- **Multi-Regional Endpoint Routing (`ClientOptions`)**: If your Looker instance resides in a region requiring explicit `us` or `eu` GDA routing (or your `DataAgent` lives in `locations/us` or `locations/eu`), initialize `DataChatServiceClient(client_options=ClientOptions(api_endpoint="geminidataanalytics.us.rep.googleapis.com"))` (or `.eu.rep.googleapis.com`) and match `parent=f"projects/{PROJECT_ID}/locations/us"`. Do not use `us-geminidataanalytics.googleapis.com` or unlaunched single-region endpoints outside US/EU (such as `australia-southeast1`).
 
 ## 7. Modern ADK `App` Packaging & Gemini Enterprise OAuth Token Injection
 

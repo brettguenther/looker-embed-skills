@@ -162,7 +162,10 @@ Using a YAML template for `system_instruction` is highly recommended to guide th
 
 ## 6. Best Practices & Optimization
 - **Robust LookML**: Ensure Explores have clear `description`, `label`, and `view_label` tags.
-- **Use Golden Queries**: Provide 5-10 examples of complex questions.
+- **Use Golden Queries (Keep `system_instruction` Focused)**: Provide 5-10 live-verified queries in `looker_golden_queries` rather than embedding raw JSON query dumps inside `system_instruction`. Reserve `system_instruction` for business definitions, metric disambiguation, default timeframes, visualization preferences, and response style.
+- **Controlling Visualizations via `system_instruction` vs. Client-Side Vega-Lite Theming**:
+  - **What `system_instruction` can control**: Whether to emit a chart (e.g., suppress charts on single-value KPI questions), preferred chart types (`column`, `bar`, `line`, `area`, `scatter`, `pie`, `donut`, `heatmap`), grouping/stacking (`grouped`, `stacked`, `normalize`), dual-axis vs. small-multiple faceting, sort order, top-N limits / "Other" tail collapsing (up to 60 categories), and requesting reference/target threshold lines or conditional benchmark coloring (which triggers Python/Altair layered chart generation).
+  - **What `system_instruction` cannot customize**: Custom brand color palettes, custom fonts, and CSS layout on standard Looker CA charts (standard chart templates do not expose color or font parameters, Looker UI containers enforce fixed padding and axis sizing, and chart payloads are capped at 1,000 rows). For strict brand theming in custom applications, apply client-side overrides to `systemMessage.chart.vegaConfig` (see Section 8).
 - **Analysis Options**: Enable `python` in `AnalysisOptions` for advanced data processing (e.g., forecasting).
 - **IAM Management**: Use `data_agent_client.set_iam_policy` to share agents with specific users or groups.
 
@@ -252,7 +255,7 @@ When the query completes, the agent emits the result data:
 
 #### 3. Chart Messages (`systemMessage.chart`)
 Contains visualization configurations.
-- `vegaConfig`: A JSON object with the Vega-Lite specification for rendering the chart.
+- `vegaConfig`: A JSON object (`Struct`) containing the Vega-Lite v5 specification for rendering the chart (capped at 1,000 data rows). Because `system_instruction` cannot apply custom brand color palettes or fonts to standard CA chart templates, custom web and embed applications requiring strict visual branding should intercept `vegaConfig` and deep-merge a custom Vega-Lite `config` / `theme` object (e.g., `config.range.category`, `config.font`, `config.axis`) before passing the spec to `vega-embed`.
 - `image`: May contain a generated PNG image of the chart.
 
 ### Data Processing Best Practices
@@ -262,7 +265,9 @@ Contains visualization configurations.
 ## 9. Regional Endpoint Control & Direct Gemini Enterprise A2A Registration
 
 ### Explicit Multi-Regional Endpoint Routing (`geminidataanalytics.{us,eu}.rep.googleapis.com`)
-When a Looker (Google Cloud core) instance is hosted in a region where Looker's internal Conversational Analytics proxy is not locally enabled (for example, `australia-southeast1`), you can connect directly to the **US or EU Regional Endpoint** using `google.api_core.client_options.ClientOptions`:
+When a Looker (Google Cloud core) instance is hosted in a region where Looker's internal Conversational Analytics proxy is not locally enabled (for example, `australia-southeast1`), connect directly to the **US or EU Multi-Regional Endpoint** using `google.api_core.client_options.ClientOptions`:
+- Always use `.us.rep.googleapis.com` (`locations/us`) or `.eu.rep.googleapis.com` (`locations/eu`)—not `us-geminidataanalytics.googleapis.com` or unlaunched single-region endpoints outside US/EU.
+- **Data Residency Scope**: Per the Conversational Analytics API data-residency specification, **Looker** data sources on regional/multi-regional endpoints provide **Data-at-Rest** residency (whereas **BigQuery** sources cover both At-Rest and In-Use jurisdictional ML processing).
 
 ```python
 from google.api_core.client_options import ClientOptions

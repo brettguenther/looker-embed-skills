@@ -88,11 +88,12 @@ sdk.set_default_theme(theme_name="corporate_brand_v1")
 | :--- | :--- | :--- |
 | `background_color` | string | Main background color of the dashboard. |
 | `tile_background_color` | string | Background color of individual tiles. |
-| `title_color` | string | Color of the dashboard title text. |
+| `title_color` | string | Shared color applied to the dashboard title, tile titles, text/Markdown tile H1 headers, and `single_value` text. |
+| `tile_text_color` | string | Color of tile body, legend, and icon text (does **not** control tile titles). |
 | `font_family` | string | Primary font for text elements. |
 | `color_collection_id` | string | ID of the color palette for visualizations. |
-| `show_dashboard_header` | boolean | Toggle the visibility of the dashboard header. |
-| `show_title` | boolean | Toggle the visibility of the dashboard title. |
+| `show_dashboard_header` | boolean | Toggle the visibility of the dashboard header (**Embed Themes** only; hidden in Internal Themes). |
+| `show_title` | boolean | Toggle the visibility of the dashboard title (**Embed Themes** only; hidden in Internal Themes). |
 | `primary_button_color` | string | Color of primary buttons and accents. |
 | `warn_button_color` | string | Color of warning/danger buttons. |
 
@@ -172,6 +173,9 @@ Here is a comprehensive JSON payload for creating a theme, including extended se
 - **Unique Names**: Theme names must be unique across the instance.
 - **Color Collections**: Ensure the `color_collection_id` exists before associating it with a theme, otherwise it will fallback to the system default.
 - **LookML Color Override Removal**: Static colors hardcoded inside LookML dashboards (`series_colors`, `text_color`, `embed_style` colors) always take priority over runtime embed themes. Always strip these hardcoded color mappings from LookML files so embedded content dynamically inherits the active theme's palette.
+- **Shared `title_color` (Dashboard Title vs. Tile Titles) & Title Visibility**: `ThemeSettings` and LookML `embed_style` expose a single `title_color` property that applies to both the dashboard header title and all tile titles (`tile_text_color` styles tile body/legend text, not tile titles), and neither Embed Themes nor Internal Themes provide a global setting to hide tile titles (`title_hidden` must be set per tile in LookML or via the tile menu). When contrasting page headers and tile card backgrounds require distinct title colors in embedded portals:
+  1. Set `show_title: false` in the Embed Theme (or `_theme={"show_title":false}` / `embed_style: { show_title: false }`) and render the dashboard header in your host application with full CSS control, dedicating `title_color` to tile titles (note: `show_title` and Dashboard controls are only available in Embed Themes, not Internal Themes; alternatively, place a top-row `type: text` tile with inline HTML, noting the dashboard filter bar renders above it).
+  2. For Highcharts-supported tiles, set `title_hidden: true` per tile and render custom-colored titles inside `advanced_vis_config` (`title: { text: '...', style: { color: '#...' } }`), keeping `title_color` for the dashboard header (not supported on `looker_grid`, `single_value`, `looker_single_record`, or map tiles).
 - **Expiration**: Themes with an `end_at` value will automatically deactivate. For permanent themes, ensure `end_at` is `None` or null.
 - **API Cache**: When updating a theme, changes may take a few seconds to propagate to all cached dashboard views.
 
