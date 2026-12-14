@@ -162,7 +162,7 @@ Cookieless embedding requires two backend endpoints to manage sessions and token
 - **SDK Model Mismatch**: `EmbedSsoParams` might not accept `access_filters` as a keyword argument in some SDK versions (e.g., `EmbedSsoParams.__init__() got an unexpected keyword argument 'access_filters'`), even if documented. Try omitting it if it's empty.
 - **Signature Quirks**: In manual signing, the string `/login/embed/` may need to appear in BOTH line 1 (Host + `/login/embed/`) and line 2 (Path) of the string to sign, depending on the example followed.
 - **Third-Party Cookies**: If using SSO without vanity domains, browsers like Safari will block cookies. Use **Cookieless Embed** or **Vanity Domains** to resolve.
-- **Domain Allowlist**: Ensure the host domain is in **Admin > Embed > Embedded Domain Allowlist**.
+- **Domain Allowlist**: Ensure the exact host origin (`https://host[:port]`, no trailing slash) is in **Admin > Embed > Embedded Domain Allowlist**. When embedding Looker `/embed/dashboards/:id` inside Gemini Enterprise, include `https://vertexaisearch.cloud.google.com`.
 - **Whale/401 Errors**: Check if the Looker user has the `access_data` permission and access to the specified `models`.
 - **Blocked Popups in Sandboxed Iframes**: If your host page applies custom `sandbox` attributes to the embed iframe (for example via `.withSandboxAttr(...)`), include `allow-popups` and `allow-popups-to-escape-sandbox` alongside `allow-scripts`, `allow-same-origin`, and `allow-forms` so new-window links and popup flows are not blocked.
 - **Cookieless Endpoints Return `404 Not Found`**: Confirm both **Embed SSO Authentication** and **Cookieless Embed** are enabled under **Admin > Platform > Embed** (**Persistent Sessions** is not required).

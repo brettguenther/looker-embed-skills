@@ -72,10 +72,14 @@ Looker validates `redirect_uri` during both the authorization request (`GET /aut
 3. **Handling Dynamic Return Paths Without Wildcards**:
    - **Option A (`redirect_uris` Array)**: Register a finite list of static environment callbacks in `redirect_uris: string[]`.
    - **Option B (OAuth `state` or `sessionStorage`)**: Register a single static callback URI (`https://app.example.com/callback`). Before redirecting to `/auth`, store the user's intended deep-link destination (e.g., `/dashboards/42?region=APAC`) in `sessionStorage` or encode it in the OAuth `state` parameter, then route the user there via React Router after `/api/token` completes.
-4. **No Per-Client Model Scopes (`group_id` vs. Token Permissions)**:
-   - Setting `group_id` on `register_oauth_client_app` (`WriteOauthClientApp`) restricts *which Looker user group can authenticate using that OAuth client*, not which models or Explores the issued `cors_api` access token can query. Once authenticated, the token inherits the user's full Looker Roles and Model Sets.
+4. **No Per-Client Model Scopes (`group_id` Enforcement & Token Revocation)**:
+   - Setting `group_id` on `register_oauth_client_app` / `update_oauth_client_app` (`WriteOauthClientApp`) restricts *which Looker user group can authenticate using that OAuth client*, not which models or Explores the issued `cors_api` access token can query. Once authenticated, the token inherits the user's full Looker Roles and Model Sets.
+   - **Refresh-Token Non-Revocation Caveat**: Looker evaluates `group_id` **only during initial authorization (`/auth`)**—it does **not** re-check `group_id` during `POST /api/token` `grant_type=refresh_token` exchanges. Removing a user from the restricted Looker group (or adding `group_id` to an existing client) does **not** revoke previously issued 30-day refresh tokens or prior app activations. To immediately revoke access for a removed user, call `DELETE /api/4.0/oauth_client_apps/{client_guid}/users/{user_id}` (`deactivate_app_user`); to revoke all issued authorization codes, access tokens, and refresh tokens for all users of the client, call `DELETE /api/4.0/oauth_client_apps/{client_guid}/tokens` (`invalidate_tokens`).
 5. **Pre-Authorizing Users (`activate_app_user`)**:
    - In controlled portal onboarding flows, an admin can pre-activate a user for an OAuth client via `POST /api/4.0/oauth_client_apps/{client_guid}/users/{user_id}` (`activate_app_user`) so the user skips the first-login OAuth consent screen.
+6. **Token Lifetimes & Refresh-Token Rotation**:
+   - **Authorization Codes & Embed Tokens**: Single-use authorization `code` values and `create_embed_url_as_me` (`/api/4.0/embed/token_url/me`) embed tokens expire after **5 minutes**.
+   - **Access & Refresh Tokens**: `cors_api` `access_token` values expire after **60 minutes** (`expires_in: 3600`), while `refresh_token` values remain valid for **30 days**. Calling `POST /api/token` with `grant_type=refresh_token` issues a new 60-minute `access_token` and only rotates/returns a new `refresh_token` when the existing `refresh_token` is near expiration (within 2 hours of expiry)—always retain your existing `refresh_token` in client storage if a refresh response omits a new one.
 
 ---
 

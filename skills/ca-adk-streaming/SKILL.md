@@ -44,14 +44,17 @@ class ConversationalAnalyticsQueryAgent(BaseAgent):
         # 3. Stream from CA API and Bridge to ADK
         stream = client.chat(request=request)
         for response in stream:
-            # Extract text/data from response
-            text_part = response.message.text
-            if text_part:
-                context.stream(text_part) # Stream to ADK output
-            
-            # Store data in session state for downstream agents
-            if response.data_result:
-                context.session.state["temp:data_result"] = response.data_result
+            sys_msg = response.system_message
+            if not sys_msg:
+                continue
+
+            # Stream text parts (THOUGHT, PROGRESS, FINAL_RESPONSE)
+            if sys_msg.text and sys_msg.text.parts:
+                context.stream("".join(sys_msg.text.parts))
+
+            # Store query data results in session state for downstream agents
+            if sys_msg.data and sys_msg.data.result:
+                context.session.state["temp:data_result"] = sys_msg.data.result
 ```
 
 ## 3. Implementation Pattern: Root Orchestration
@@ -94,6 +97,8 @@ During streaming, ensure the output is compatible with the target interface:
 - **Predicate Precision**: Keep `run_when` logic simple and focused on state keys.
 - **Context Management**: Use `inline_context` for testing and `ConversationReference` for stateful multi-turn chats.
 - **Normalization**: Standardize the structure of data stored in `session.state` to make sub-agents reusable across different data sources.
+- **Isolate ADK Orchestration Prompts from `Context.system_instruction`**: In multi-agent ADK architectures, keep routing rules, sub-agent personas, and host UI formatting strictly in your ADK orchestrator's `instruction`, and keep the CA API `Context.system_instruction` focused solely on data/semantic rules. Avoid letting an outer `LlmAgent` rewrite or paraphrase the user's question before passing it to `UserMessage.text`, as prompt rewriting or orchestration noise inside `Context.system_instruction` can shift Looker field and filter selection.
+- **Align `ThinkingMode`, `AnalysisOptions`, & Multi-Turn History**: To match Looker UI Conversational Analytics behavior in ADK wrappers, explicitly pass `ChatRequest.thinking_mode` (`ThinkingMode.THINKING` is the default when `THINKING_MODE_UNSPECIFIED` is passed, whereas `ThinkingMode.FAST` lowers latency at the expense of multi-step reasoning depth), match `AnalysisOptions.Python(enabled=...)`, and pass full sanitized `messages` history (or stateful `ConversationReference`) rather than isolated single-turn tool calls.
 
 ## 6. Troubleshooting
 - **Streaming Interruption**: Check if intermediate proxies or gateways support long-lived HTTP/2 streams.
