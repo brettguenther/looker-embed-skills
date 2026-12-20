@@ -120,12 +120,15 @@ app = App(
 > **Latency Optimization for Single-Agent Wrappers**: If your ADK application only queries a single Looker Conversational Analytics agent without multi-domain tool routing, subclass `BaseAgent` (model-free pass-through) rather than wrapping `DataChatServiceClient` inside an outer `LlmAgent` tool—this eliminates a redundant outer LLM invocation (saving 2–4 seconds per turn).
 
 ### Extracting Injected Looker OAuth Tokens in Gemini Enterprise
-When registered in Gemini Enterprise with a Looker OAuth 2.0 PKCE authorization resource (`AUTH_ID`), Gemini Enterprise automatically injects the end user's Looker OAuth `access_token` into `context.session.state[AUTH_ID]`. Extract it dynamically with a fallback to Looker API client credentials for local testing:
+When registered in Gemini Enterprise with a Looker OAuth 2.0 PKCE authorization resource (`AUTH_ID`), Gemini Enterprise automatically injects the end user's Looker OAuth `access_token` into `context.session.state` under `temp:<AUTH_ID>` (or `<AUTH_ID>`). Extract it dynamically with a fallback to Looker API client credentials for local testing:
 
 ```python
 def resolve_looker_credentials(context: InvocationContext, auth_id: str) -> geminidataanalytics.Credentials:
     creds = geminidataanalytics.Credentials()
-    user_token = context.session.state.get(auth_id)
+    user_token = (
+        context.session.state.get(f"temp:{auth_id}")
+        or context.session.state.get(auth_id)
+    )
     if user_token:
         creds.oauth.token.access_token = user_token
     else:
@@ -133,3 +136,11 @@ def resolve_looker_credentials(context: InvocationContext, auth_id: str) -> gemi
         creds.oauth.secret.client_secret = os.environ["LOOKERSDK_CLIENT_SECRET"]
     return creds
 ```
+
+## 8. `RemoteA2aAgent` & A2UI Streaming Integration (Gemini Enterprise)
+
+When orchestrating GDA `DataAgent` A2A endpoints directly from ADK (`RemoteA2aAgent`):
+- **Append `?alt=sse` to Streaming A2A Endpoints**: On Google Cloud `geminidataanalytics` A2A `/message:stream` URLs, always append `?alt=sse`. Without `?alt=sse`, Google Cloud API gateways buffer a single `application/json` array instead of Server-Sent Events, breaking `a2a` SSE stream parsers.
+- **Dual-Auth Request Interceptor & IAM Role**: Send Google Cloud IAM credentials on the outer HTTP `Authorization` header (requiring `roles/geminidataanalytics.dataAgentUser` for stateful `DataAgent` calls—`roles/geminidataanalytics.dataAgentStatelessUser` alone returns `403 PERMISSION_DENIED`), and inject the user's Looker OAuth token into A2A request metadata (`https://www.googleapis.com/gemini-enterprise/a2a/extensions/authorizations/v1` -> `{"looker_auth": {"access_token": token}}`).
+- **Valid Python Identifier & Lazy `httpx.AsyncClient` for Serialization**: Give every `RemoteA2aAgent` a valid Python identifier `name` (no spaces). If deploying to Vertex AI Agent Engine (which uses `cloudpickle`), lazily instantiate any `httpx.AsyncClient` inside `_ensure_httpx_client()` and exclude it in `__getstate__`/`__setstate__` so unpickleable locks do not fail deployment.
+- **A2UI Surface & `MaterialTable` Constraints**: When rendering `VegaChart` and `MaterialTable` in Gemini Enterprise A2UI v0.9, combine both components inside a single `MaterialCard` on one turn-scoped surface (emitting multiple surfaces per turn causes the second to overwrite the first), cast all `MaterialTable` cell values to strings (`str(v) if v is not None else ""`), and append a concise confirmation marker (e.g., `[Interactive visualization rendered]`) to the tool's text response so the parent LLM does not retry the call thinking no chart was produced.
