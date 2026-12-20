@@ -37,7 +37,7 @@ window.addEventListener("message", function (event) {
 - **`dashboard:loaded`**: Fired when the dashboard metadata is loaded (before queries run).
 - **`dashboard:run:start`**: Fired when tiles begin querying for data.
 - **`dashboard:run:complete`**: Fired when all tiles have finished loading. Includes `dashboard.options` (layout/elements).
-- **`dashboard:filters:update`**: Fired when a user changes filters within the dashboard. Note: In Looker 26.22+, updates target dashboard-scoped filters; tiles with `vis_filter: true` maintain independent tile-scoped filters.
+- **`dashboard:filters:changed`**: Fired when dashboard filters are applied or changed; delivers updated `dashboard.dashboard_filters`. Note: `dashboard:filters:changed` is the emitted *event* (Looker → host), whereas `dashboard:filters:update` is the incoming *action* (host → Looker). In Looker 26.22+, updates target dashboard-scoped filters; tiles with `vis_filter: true` maintain independent tile-scoped filters.
 - **`dashboard:tile:view`**: Fired when a user clicks "View Original Look" on a tile. Cancellable.
 - **`dashboard:tile:explore`**: Fired when a user clicks "Explore from Here" on a tile. Cancellable.
 - **`dashboard:tile:merge`**: Fired when a user clicks "Edit Merged Query". Cancellable.
@@ -76,6 +76,7 @@ sendLookerAction({
 
 ### Common Actions
 - **`dashboard:run` / `look:run` / `explore:run`**: Force a refresh of the content.
+- **`dashboard:filters:update` / `look:filters:update` / `explore:filters:update`**: Programmatically update filter values inside the iframe.
 - **`dashboard:load`**: Load a different dashboard ID in the same iframe.
 - **`dashboard:options:set`**: Programmatically change tile visibility or layout.
 - **`env:host:scroll`**: Pass the host's scroll position to Looker for proper dialog positioning.
@@ -164,21 +165,29 @@ LookerEmbedSDK.createDashboardWithId(100)
     openHostDrillDrawer(event.url);
     return { cancel: true };
   })
+  .on('drillmodal:explore', (event) => {
+    openHostDrillDrawer(event.url);
+    return { cancel: true };
+  })
   .build()
   .connect();
 ```
 
 ### Pattern C: Bidirectional URL & Filter State Sync
-When embedding a dashboard inside a host SPA or a standalone Looker Extension split-workspace layout, listen for `dashboard:filters:update` and `page:changed` to synchronize the active dashboard ID and filter map with the host URL query string (or `extensionSDK.clientRouteChanged` inside a Looker Extension) so browser refreshes and shared deep links preserve the user's filter state.
+When embedding a dashboard inside a host SPA or a standalone Looker Extension split-workspace layout, listen for `dashboard:filters:changed` and `page:changed` to synchronize the active dashboard ID and filter map with the host URL query string (or `extensionSDK.clientRouteChanged` inside a Looker Extension) so browser refreshes and shared deep links preserve the user's filter state.
 
 ### Pattern D: Closed System & PBL Navigation Guardrails
-In external SaaS or Powered by Looker (PBL) applications running with Looker's Closed System toggle enabled (where viewers must never navigate into raw Explores, personal folders, or unapproved looks), intercept drill actions by returning `{ cancel: true }`:
+In external SaaS or Powered by Looker (PBL) applications running with Looker's Closed System toggle enabled (where viewers must never navigate into raw Explores, personal folders, or unapproved looks), intercept all tile and drill-menu navigation actions by returning `{ cancel: true }`:
 
 ```javascript
+const cancelNavigation = () => ({ cancel: true });
+
 LookerEmbedSDK.createDashboardWithId(42)
   .appendTo('#embed-container')
-  .on('dashboard:tile:explore', () => ({ cancel: true }))
-  .on('dashboard:tile:view', () => ({ cancel: true }))
+  .on('dashboard:tile:explore', cancelNavigation)
+  .on('dashboard:tile:view', cancelNavigation)
+  .on('drillmenu:click', cancelNavigation)
+  .on('drillmodal:explore', cancelNavigation)
   .build()
   .connect();
 ```

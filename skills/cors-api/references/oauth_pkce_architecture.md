@@ -64,9 +64,10 @@ sdk.register_oauth_client_app(
 
 Looker validates `redirect_uri` during both the authorization request (`GET /auth`, `POST /auth`) and the token exchange (`POST /api/token`):
 
-1. **Exact Character-for-Character Matching (`==`) — Including Loopback Ports**:
+1. **Exact Character-for-Character Matching (`==`) — Including Loopback Ports & `POST /api/token` Body `client_id`**:
    - Looker **does not support wildcards (`*`), globs, regular expressions, Dynamic Client Registration (RFC 7591), or dynamic loopback port matching (RFC 8252 Section 7.3)** in `redirect_uri` or `redirect_uris`.
    - Any difference between the request's `redirect_uri` and a registered URI—including the port on `localhost` or `127.0.0.1`, a trailing slash (`/`), a dynamic subpath (`/callback/report-42`), or inline query parameters—causes Looker to reject the request with `400 Bad Request`.
+   - On `POST /api/token`, Looker requires `client_id` in the request body (`application/x-www-form-urlencoded` or JSON) for public PKCE clients. Integrations or SaaS connectors that send client credentials solely in an `Authorization: Basic ...` header without `client_id` in the POST body are rejected.
 2. **Application Library (`com.looker.*`) vs. Custom Clients**:
    - Looker reserves the `com.looker.*` `client_guid` prefix for built-in **Admin > Authentication > Manage OAuth Clients > Application Library** entries, whose pre-populated redirect URIs (such as `http://localhost:8080/callback` and `http://127.0.0.1:8080/callback`) are fixed and read-only. If a local or native client requires a different port or callback path, register a separate client under **Custom Clients** (using a `client_guid` that does not start with `com.looker.`).
 3. **Handling Dynamic Return Paths Without Wildcards**:
